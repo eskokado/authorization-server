@@ -255,6 +255,37 @@ class OAuth2SecurityCheckApplicationServiceImplTest {
 	}
 
 	@Test
+	void canViewUser_trueWhenUserViewsOwnProfile() {
+		UUID userId = UUID.randomUUID();
+		authorize(userJwt(userId.toString()));
+
+		assertThat(service.canViewUser(AuthUserType.CUSTOMER, userId)).isTrue();
+	}
+
+	@Test
+	void canViewUser_falseForMachineClient() {
+		authorize(machineJwt("algashop-ecommerce-web"));
+
+		assertThat(service.canViewUser(AuthUserType.CUSTOMER, UUID.randomUUID())).isFalse();
+	}
+
+	@Test
+	void canViewUser_trueForManagerViewingOperator() {
+		UUID targetUserId = UUID.randomUUID();
+		authorize(userJwt(UUID.randomUUID().toString()), "ROLE_MANAGER");
+
+		assertThat(service.canViewUser(AuthUserType.OPERATOR, targetUserId)).isTrue();
+	}
+
+	@Test
+	void canViewUser_falseForManagerViewingCustomer() {
+		UUID targetUserId = UUID.randomUUID();
+		authorize(userJwt(UUID.randomUUID().toString()), "ROLE_MANAGER");
+
+		assertThat(service.canViewUser(AuthUserType.CUSTOMER, targetUserId)).isFalse();
+	}
+
+	@Test
 	void canChangeUserType_trueWhenTypeIsUnchanged() {
 		authorize(userJwt(UUID.randomUUID().toString()));
 

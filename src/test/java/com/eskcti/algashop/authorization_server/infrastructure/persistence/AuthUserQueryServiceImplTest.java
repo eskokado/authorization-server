@@ -1,5 +1,6 @@
 package com.eskcti.algashop.authorization_server.infrastructure.persistence;
 
+import com.eskcti.algashop.authorization_server.application.security.SecurityChecks;
 import com.eskcti.algashop.authorization_server.application.user.query.AuthUserFilter;
 import com.eskcti.algashop.authorization_server.application.user.query.AuthUserNotFoundException;
 import com.eskcti.algashop.authorization_server.application.user.query.AuthUserOutput;
@@ -25,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 import java.util.Optional;
@@ -58,6 +60,9 @@ class AuthUserQueryServiceImplTest {
 	@Mock
 	private Root<AuthUser> root;
 
+	@Mock
+	private SecurityChecks securityChecks;
+
 	private CriteriaQuery<Long> countCriteriaQuery;
 	private CriteriaQuery<AuthUserOutput> dataCriteriaQuery;
 	private TypedQuery typedQuery;
@@ -66,7 +71,7 @@ class AuthUserQueryServiceImplTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new AuthUserQueryServiceImpl(authUserRepository, entityManager);
+		service = new AuthUserQueryServiceImpl(authUserRepository, entityManager, securityChecks);
 		countCriteriaQuery = mock(CriteriaQuery.class);
 		dataCriteriaQuery = mock(CriteriaQuery.class);
 		typedQuery = mock(TypedQuery.class);
@@ -92,6 +97,7 @@ class AuthUserQueryServiceImplTest {
 		UUID userId = UUID.randomUUID();
 		AuthUser user = newUser("alice@algashop.com", "Alice", AuthUserType.MANAGER);
 		when(authUserRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(securityChecks.canViewUser(user.getType(), user.getId())).thenReturn(true);
 
 		AuthUserOutput output = service.findById(userId);
 
@@ -110,6 +116,18 @@ class AuthUserQueryServiceImplTest {
 		assertThatThrownBy(() -> service.findById(userId))
 				.isInstanceOf(AuthUserNotFoundException.class)
 				.hasMessageContaining(userId.toString());
+	}
+
+	@Test
+	void findById_throwsWhenUserCannotBeViewed() {
+		UUID userId = UUID.randomUUID();
+		AuthUser user = newUser("alice@algashop.com", "Alice", AuthUserType.CUSTOMER);
+		when(authUserRepository.findById(userId)).thenReturn(Optional.of(user));
+		when(securityChecks.canViewUser(user.getType(), user.getId())).thenReturn(false);
+
+		assertThatThrownBy(() -> service.findById(userId))
+				.isInstanceOf(AccessDeniedException.class)
+				.hasMessageContaining(user.getType().name());
 	}
 
 	@Test
@@ -171,6 +189,7 @@ class AuthUserQueryServiceImplTest {
 		when(criteriaBuilder.count(any(Root.class))).thenReturn(mock(Expression.class));
 		when(criteriaBuilder.like(any(Expression.class), anyString())).thenReturn(mock(Predicate.class));
 		when(criteriaBuilder.equal(any(Expression.class), any())).thenReturn(mock(Predicate.class));
+		when(criteriaBuilder.not(any(Predicate.class))).thenReturn(mock(Predicate.class));
 		when(criteriaBuilder.lower(any(Expression.class))).thenReturn(mock(Expression.class));
 		when(criteriaBuilder.construct(eq(AuthUserOutput.class), any(Expression[].class)))
 				.thenReturn(mock(CompoundSelection.class));

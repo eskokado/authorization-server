@@ -1,18 +1,22 @@
 package com.eskcti.algashop.authorization_server.infrastructure.persistence;
 
+import com.eskcti.algashop.authorization_server.application.security.SecurityChecks;
 import com.eskcti.algashop.authorization_server.application.user.query.*;
 import com.eskcti.algashop.authorization_server.domain.model.user.AuthUser;
 import com.eskcti.algashop.authorization_server.domain.model.user.AuthUserRepository;
+import com.eskcti.algashop.authorization_server.domain.model.user.AuthUserType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.criteria.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -22,10 +26,17 @@ public class AuthUserQueryServiceImpl implements AuthUserQueryService {
 
 	private final AuthUserRepository authUserRepository;
 	private final EntityManager entityManager;
+	private final SecurityChecks securityChecks;
 
 	@Override
 	public AuthUserOutput findById(UUID userId) {
 		return authUserRepository.findById(userId)
+				.flatMap(authUser -> {
+					if (!securityChecks.canViewUser(authUser.getType(), authUser.getId())) {
+						throw new AccessDeniedException("Cannot view user of type " + authUser.getType());
+					}
+					return Optional.of(authUser);
+				})
 				.map(AuthUserOutput::from)
 				.orElseThrow(() -> new AuthUserNotFoundException(userId));
 	}
@@ -88,6 +99,8 @@ public class AuthUserQueryServiceImpl implements AuthUserQueryService {
 		if (filter.getType() != null) {
 			predicates.add(builder.equal(root.get("type"), filter.getType()));
 		}
+
+		predicates.add(builder.not(builder.equal(root.get("type"), AuthUserType.CUSTOMER)));
 
 		return predicates.toArray(new Predicate[0]);
 	}
